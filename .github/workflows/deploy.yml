@@ -138,7 +138,12 @@ jobs:
             sleep 2
           done
 
-          docker image prune -f --filter "until=24h"
+          # Delete every image no container is using, so old releases don't
+          # fill the disk (each one is about 1 GB). "-a" is needed because
+          # release images are tagged with their commit SHA, and without it
+          # prune only removes untagged images. Any release can still be
+          # pulled again from ECR.
+          docker image prune -af
           EOF
 
           # Wrap the script as a single-element JSON array for SSM Parameters.commands.
