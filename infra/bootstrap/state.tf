@@ -37,18 +37,3 @@ resource "aws_s3_bucket_ownership_controls" "tfstate" {
     object_ownership = "BucketOwnerEnforced"
   }
 }
-
-resource "aws_dynamodb_table" "tfstate_lock" {
-  name         = local.lock_table_name
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
-  }
-
-  point_in_time_recovery {
-    enabled = false
-  }
-}

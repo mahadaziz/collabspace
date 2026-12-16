@@ -3,11 +3,6 @@ output "state_bucket_name" {
   value       = aws_s3_bucket.tfstate.id
 }
 
-output "state_lock_table_name" {
-  description = "DynamoDB table that used to lock Terraform state. No longer used: infra/main now uses S3 native locking (backend.use_lockfile)."
-  value       = aws_dynamodb_table.tfstate_lock.name
-}
-
 output "deploy_role_arn" {
   description = "IAM role ARN that GitHub Actions assumes via OIDC. Add to the GitHub repo as variable AWS_DEPLOY_ROLE_ARN."
   value       = aws_iam_role.deploy.arn

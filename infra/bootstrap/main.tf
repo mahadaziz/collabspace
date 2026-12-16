@@ -18,6 +18,5 @@ resource "random_id" "state_suffix" {
 
 locals {
   state_bucket_name = "${var.project_name}-tfstate-${random_id.state_suffix.hex}"
-  lock_table_name   = "${var.project_name}-tfstate-locks"
   account_id        = data.aws_caller_identity.current.account_id
 }

@@ -144,8 +144,8 @@ SSM Parameter Store, all under `/collabspace/prod/`:
 ### Terraform state
 
 - S3 bucket `collabspace-tfstate-${random_suffix}`, versioning on, public access block on, server-side encryption.
-- DynamoDB table `collabspace-tfstate-locks`, on-demand billing, partition key `LockID`. No longer used: `infra/main` now locks state with S3 native locking (`use_lockfile`).
-- Bootstrap problem: these resources must exist before `terraform init` can use them as a backend. Plan: a one-shot `bootstrap/` Terraform module with local state that creates the bucket and table, applied once manually. Main module then uses the S3 backend.
+- State locking with S3 native lockfiles (`use_lockfile`), so no DynamoDB table.
+- Bootstrap problem: these resources must exist before `terraform init` can use them as a backend. Plan: a one-shot `bootstrap/` Terraform module with local state that creates the bucket, applied once manually. Main module then uses the S3 backend.
 
 ## 5. Cost estimate
 
@@ -162,7 +162,7 @@ SSM Parameter Store, all under `/collabspace/prod/`:
 | SSM Parameter Store standard       | $0            |
 | Route 53 hosted zone               | $0.50         |
 | Domain registration (.dev, $17/yr) | $1.42         |
-| S3 + DynamoDB for TF state         | ~$0.10        |
+| S3 for TF state                    | ~$0.10        |
 | **Total**                          | **~$2.00/mo** |
 
 ### Year 2 onward (after free tier expires)
@@ -199,7 +199,7 @@ SSM Parameter Store, all under `/collabspace/prod/`:
 ```
 cd infra/bootstrap
 terraform init
-terraform apply         # creates TF state bucket + lock table + GitHub OIDC provider + deploy role
+terraform apply         # creates TF state bucket + GitHub OIDC provider + deploy role
 ```
 
 Outputs the role ARN to add to GitHub repo secrets as `AWS_DEPLOY_ROLE_ARN`.
@@ -301,7 +301,7 @@ Year-2 cost with ECS path: ~$45/mo (ALB $16, two Fargate tasks ~$18, RDS ~$13).
 
 Rough order, not a commitment:
 
-1. **Bootstrap module**: TF state bucket, DynamoDB lock table, GitHub OIDC provider, deploy IAM role.
+1. **Bootstrap module**: TF state bucket, GitHub OIDC provider, deploy IAM role.
 2. **Main TF module — networking**: VPC, subnets, IGW, security groups.
 3. **Main TF module — data**: RDS subnet group, RDS instance, SSM parameter _paths_ (values populated out-of-band).
 4. **Main TF module — compute**: ECR repos, EC2 instance + EIP + IAM instance profile, user-data script (installs Docker, Compose, CloudWatch Agent, fetches `docker-compose.yml`).
