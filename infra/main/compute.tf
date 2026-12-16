@@ -139,3 +139,27 @@ resource "aws_eip_association" "app" {
   instance_id   = aws_instance.app.id
   allocation_id = aws_eip.app.id
 }
+
+# Persistent EBS volume for Caddy's data dir (ACME account, issued certs).
+# Lives separately from the root volume so it survives instance replacement
+# and we don't blow through Lets Encrypt's 5/week/domain new-cert rate limit.
+resource "aws_ebs_volume" "caddy_data" {
+  availability_zone = local.azs[0]
+  size              = 1
+  type              = "gp3"
+  encrypted         = true
+
+  tags = {
+    Name = "${var.project_name}-caddy-data"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_volume_attachment" "caddy_data" {
+  device_name = "/dev/sdf"
+  volume_id   = aws_ebs_volume.caddy_data.id
+  instance_id = aws_instance.app.id
+}

@@ -24,8 +24,30 @@ dnf -y install amazon-cloudwatch-agent
 
 # Application directory. Owned by ec2-user so SSM RunCommand sessions can write there.
 install -d -o ec2-user -g ec2-user -m 0755 /opt/${project_name}
-install -d -o ec2-user -g ec2-user -m 0755 /opt/${project_name}/caddy-data
 install -d -o ec2-user -g ec2-user -m 0755 /opt/${project_name}/caddy-config
+
+# Mount the persistent Caddy data EBS volume. On Nitro (t3.*) the requested
+# device name /dev/sdf is exposed by the OS as /dev/nvme1n1 (the second NVMe
+# disk after the root volume). The volume attachment happens after instance
+# boot, so wait up to ~2 min for the device to appear.
+CADDY_VOL_DEV=/dev/nvme1n1
+CADDY_VOL_MOUNT=/opt/${project_name}/caddy-data
+for i in $(seq 1 60); do
+  [ -b "$${CADDY_VOL_DEV}" ] && break
+  sleep 2
+done
+
+# Format only if the volume is blank — preserves data across instance replacement.
+if ! blkid "$${CADDY_VOL_DEV}" >/dev/null 2>&1; then
+  mkfs.ext4 -L caddy-data "$${CADDY_VOL_DEV}"
+fi
+
+mkdir -p "$${CADDY_VOL_MOUNT}"
+CADDY_VOL_UUID=$(blkid -s UUID -o value "$${CADDY_VOL_DEV}")
+if ! grep -q "$${CADDY_VOL_UUID}" /etc/fstab; then
+  echo "UUID=$${CADDY_VOL_UUID} $${CADDY_VOL_MOUNT} ext4 defaults,nofail 0 2" >> /etc/fstab
+fi
+mountpoint -q "$${CADDY_VOL_MOUNT}" || mount "$${CADDY_VOL_MOUNT}"
 
 # CloudWatch Agent config: tail Docker container logs into the per-service log groups.
 cat >/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CWAGENT'
