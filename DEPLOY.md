@@ -40,7 +40,7 @@
 | IaC               | Terraform                                   | State in S3, with S3 native locking.                                                                |
 | CI/CD             | GitHub Actions on push to `main`            | OIDC role assumption (no static AWS keys).                                                          |
 | Observability     | CloudWatch Logs + 2 alarms → SNS → email    | EC2 CPU > 80% (5min), instance status check failed.                                                 |
-| Backups           | Neon restore history                        | Plus the final RDS snapshot `collabspace-final-202605071708` from the move.                         |
+| Backups           | Neon restore history                        | How far back depends on the Neon plan.                                                              |
 | Auth (app-level)  | NextAuth + GitHub OAuth (already wired)     | Add a production OAuth app pointed at the prod domain.                                              |
 
 ## 3. Architecture
@@ -109,8 +109,8 @@
   direct connection (`database_url_unpooled`, Prisma's `directUrl`). Both are SSM parameters Terraform creates as
   placeholders and never overwrites; set them with `aws ssm put-parameter --overwrite`, with `&connect_timeout=15`
   appended so the first query can wake a sleeping compute.
-- Until December 2026 this was RDS Postgres 16 (`db.t3.micro`). Its final snapshot,
-  `collabspace-final-202605071708`, is kept and can be deleted once it's no longer wanted.
+- Until December 2026 this was RDS Postgres 16 (`db.t3.micro`). The RDS instance and its final
+  snapshot have been deleted, so Neon holds the only copy of the data.
 
 ### Storage / registry
 
@@ -263,7 +263,7 @@ Single instance, single deploy → no risk of two containers racing on migration
 
 ## 9. Backups and recovery
 
-- **Database**: Neon keeps a restore history of the database (how far back depends on the plan). The final RDS snapshot `collabspace-final-202605071708` holds the data as of the move to Neon.
+- **Database**: Neon keeps a restore history of the database (how far back depends on the plan). There's no other copy: the RDS instance and its final snapshot were deleted after the move to Neon.
 - **Yjs document state**: lives in Postgres (already implemented in commit `4bf6c50`). The database backups cover it.
 - **Awareness state**: ephemeral, not backed up. Correct.
 - **Code & infra**: GitHub. Terraform state in S3 with versioning on (so a bad apply can be rolled back).
