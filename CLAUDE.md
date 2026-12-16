@@ -10,7 +10,7 @@ as a learning project and resume piece.
 - Sync: Yjs CRDT; y-websocket for now, custom Node server in Phase 7
 - Auth: NextAuth.js with GitHub OAuth
 - Database: Postgres via Prisma
-- Infra: Docker, AWS (ECS Fargate, RDS, ALB), Terraform, GitHub Actions
+- Infra: Docker Compose on AWS EC2, Neon Postgres, Terraform, GitHub Actions
 
 ## Architecture
 

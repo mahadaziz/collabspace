@@ -13,16 +13,6 @@ output "domain" {
   value       = var.domain
 }
 
-output "rds_endpoint" {
-  description = "RDS instance address (host only, no port)."
-  value       = aws_db_instance.main.address
-}
-
-output "rds_port" {
-  description = "RDS instance port."
-  value       = aws_db_instance.main.port
-}
-
 output "ecr_web_repository_url" {
   description = "Push the Next.js image here."
   value       = aws_ecr_repository.web.repository_url
@@ -41,12 +31,12 @@ output "alerts_topic_arn" {
 output "ssm_parameter_paths" {
   description = "All SSM parameters. Placeholder ones must be populated before first deploy."
   value = {
-    database_url         = aws_ssm_parameter.database_url.name
-    db_master_password   = aws_ssm_parameter.db_master_password.name
-    nextauth_url         = aws_ssm_parameter.nextauth_url.name
-    next_public_sync_url = aws_ssm_parameter.next_public_sync_url.name
-    auth_secret          = aws_ssm_parameter.auth_secret.name
-    auth_github_id       = aws_ssm_parameter.auth_github_id.name
-    auth_github_secret   = aws_ssm_parameter.auth_github_secret.name
+    database_url          = aws_ssm_parameter.database_url.name
+    database_url_unpooled = aws_ssm_parameter.database_url_unpooled.name
+    nextauth_url          = aws_ssm_parameter.nextauth_url.name
+    next_public_sync_url  = aws_ssm_parameter.next_public_sync_url.name
+    auth_secret           = aws_ssm_parameter.auth_secret.name
+    auth_github_id        = aws_ssm_parameter.auth_github_id.name
+    auth_github_secret    = aws_ssm_parameter.auth_github_secret.name
   }
 }

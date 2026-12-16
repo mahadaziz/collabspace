@@ -33,30 +33,6 @@ variable "ec2_root_volume_gb" {
   default     = 30
 }
 
-variable "db_instance_class" {
-  description = "RDS instance class. db.t3.micro is free-tier eligible for 12 months."
-  type        = string
-  default     = "db.t3.micro"
-}
-
-variable "db_allocated_storage_gb" {
-  description = "RDS storage in GiB. Free tier covers 20 GiB."
-  type        = number
-  default     = 20
-}
-
-variable "db_username" {
-  description = "RDS master username."
-  type        = string
-  default     = "collabspace"
-}
-
-variable "db_name" {
-  description = "Initial database created on the RDS instance."
-  type        = string
-  default     = "collabspace"
-}
-
 variable "ssh_ingress_cidr" {
   description = "CIDR allowed to reach port 22 on the EC2 instance. Leave empty to disable SSH entirely (use SSM Session Manager instead, recommended). Example: \"203.0.113.7/32\"."
   type        = string

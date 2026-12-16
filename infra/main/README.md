@@ -4,7 +4,7 @@ Creates everything the application needs to run in AWS:
 
 - VPC with two public subnets across two AZs
 - EC2 `t3.micro` (AL2023) with EIP, IAM instance profile, IMDSv2 only
-- RDS Postgres 16 (`db.t3.micro`, single-AZ), 7-day backups, deletion protection on
+- No database: Postgres runs on Neon's free plan, outside AWS. Its connection URLs live in SSM (see below)
 - ECR repos for `collabspace/web` and `collabspace/sync`
 - Route 53 A and CNAME records for the apex and `www`
 - CloudWatch log group + 2 alarms (CPU high, status check) wired to an SNS topic with email subscription
@@ -29,7 +29,7 @@ terraform plan
 terraform apply
 ```
 
-Apply takes ~10–15 minutes (RDS creation is the slow step).
+Apply takes a few minutes.
 
 ## After apply, before first deploy
 
@@ -57,9 +57,26 @@ Apply takes ~10–15 minutes (RDS creation is the slow step).
      --name /collabspace/prod/auth_github_secret \
      --type SecureString \
      --value "...your client secret..."
+
+   # Neon Postgres: both URLs come from Connect in the Neon console. The app
+   # uses the pooled one (host contains -pooler); Prisma Migrate uses the
+   # direct one. Append &connect_timeout=15 so the first query can wake a
+   # sleeping compute.
+   aws ssm put-parameter --overwrite \
+     --name /collabspace/prod/database_url \
+     --type SecureString \
+     --value 'postgresql://...@ep-...-pooler...neon.tech/neondb?sslmode=require&channel_binding=require&connect_timeout=15'
+
+   aws ssm put-parameter --overwrite \
+     --name /collabspace/prod/database_url_unpooled \
+     --type SecureString \
+     --value 'postgresql://...@ep-....neon.tech/neondb?sslmode=require&channel_binding=require&connect_timeout=15'
    ```
 
-   `database_url`, `nextauth_url`, and `next_public_sync_url` are set automatically.
+   In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` in front of each command, or
+   Git Bash rewrites the `/collabspace/...` names into Windows paths.
+
+   `nextauth_url` and `next_public_sync_url` are set automatically.
 
 3. **Verify the EIP / DNS.** `dig +short collabspace.dev` should return the EIP
    (output `ec2_public_ip`). Propagation is fast since Route 53 is authoritative.
@@ -90,5 +107,4 @@ workflow.
 | `ssh_ingress_cidr`  | `""` (closed)     | Set to `your.ip.add.ress/32` if you want SSH. SSM Session Manager works without it. |
 | `region`            | `us-east-2`       | Must match the bootstrap module.                                                    |
 | `domain`            | `collabspace.dev` | The Route 53 hosted zone is referenced as a data source — must already exist.       |
-| `db_instance_class` | `db.t3.micro`     | Free-tier eligible for 12 months.                                                   |
 | `ec2_instance_type` | `t3.micro`        | Free-tier eligible for 12 months.                                                   |

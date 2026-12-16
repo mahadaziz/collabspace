@@ -1,7 +1,7 @@
 # Collabspace Deployment Plan
 
-> **Status:** plan only. No infra code or CI workflows have been written yet.
-> Last updated: 2026-05-07.
+> **Status:** live at https://collabspace.dev. This started as the plan; sections
+> that changed since have been updated. Last updated: 2026-12-16.
 
 ## 1. Goals and non-goals
 
@@ -25,23 +25,23 @@
 
 ## 2. Decision summary
 
-| Area              | Decision                                         | Notes                                                                                               |
-| ----------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Region            | `us-east-2` (Ohio)                               | Cheapest tier, slightly fewer outages than us-east-1.                                               |
-| Architecture      | **Single EC2 host + managed RDS, no ALB**        | Caddy on the EC2 terminates TLS via Let's Encrypt and reverse-proxies to Next.js + sync containers. |
-| Compute           | EC2 `t3.micro`, on-demand, single instance       | Free tier covers 750 hrs/mo for first 12 months.                                                    |
-| Database          | RDS Postgres `db.t3.micro`, single-AZ, 20 GB gp3 | Free tier covers 750 hrs/mo for first 12 months. Postgres 16.                                       |
-| Containers        | Docker Compose on the EC2 host                   | Three services: `web` (Next.js), `sync` (y-websocket), `caddy`.                                     |
-| TLS               | Caddy + Let's Encrypt (auto-renewing)            | No ALB, no ACM. Caddy is the public ingress on :80/:443.                                            |
-| Domain            | `collabspace.dev` registered in Route 53         | Hosted zone $0.50/mo, domain $17/yr. Hosted zone auto-created at registration.                      |
-| WebSocket routing | Path-based: `wss://${DOMAIN}/yjs`                | Caddy proxies `/yjs` to sync container, everything else to Next.js.                                 |
-| Secrets           | SSM Parameter Store (SecureString)               | Fetched at container startup via IAM instance profile.                                              |
-| Image registry    | ECR private repo                                 | Free tier 500 MB storage for first 12 months.                                                       |
-| IaC               | Terraform                                        | State in S3, with S3 native locking.                                                                |
-| CI/CD             | GitHub Actions on push to `main`                 | OIDC role assumption (no static AWS keys).                                                          |
-| Observability     | CloudWatch Logs + 2 alarms → SNS → email         | EC2 CPU > 80% (5min), instance status check failed.                                                 |
-| Backups           | RDS automated backups, 7-day retention           | Single-AZ; restore via point-in-time within window.                                                 |
-| Auth (app-level)  | NextAuth + GitHub OAuth (already wired)          | Add a production OAuth app pointed at the prod domain.                                              |
+| Area              | Decision                                    | Notes                                                                                               |
+| ----------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Region            | `us-east-2` (Ohio)                          | Cheapest tier, slightly fewer outages than us-east-1.                                               |
+| Architecture      | **Single EC2 host + Neon Postgres, no ALB** | Caddy on the EC2 terminates TLS via Let's Encrypt and reverse-proxies to Next.js + sync containers. |
+| Compute           | EC2 `t3.micro`, on-demand, single instance  | Free tier covers 750 hrs/mo for first 12 months.                                                    |
+| Database          | Neon Postgres 16 (free plan), AWS us-east-2 | Moved off RDS in Dec 2026 to save ~$16/mo. Scales to zero after 5 minutes idle.                     |
+| Containers        | Docker Compose on the EC2 host              | Three services: `web` (Next.js), `sync` (y-websocket), `caddy`.                                     |
+| TLS               | Caddy + Let's Encrypt (auto-renewing)       | No ALB, no ACM. Caddy is the public ingress on :80/:443.                                            |
+| Domain            | `collabspace.dev` registered in Route 53    | Hosted zone $0.50/mo, domain $17/yr. Hosted zone auto-created at registration.                      |
+| WebSocket routing | Path-based: `wss://${DOMAIN}/yjs`           | Caddy proxies `/yjs` to sync container, everything else to Next.js.                                 |
+| Secrets           | SSM Parameter Store (SecureString)          | Fetched at container startup via IAM instance profile.                                              |
+| Image registry    | ECR private repo                            | Free tier 500 MB storage for first 12 months.                                                       |
+| IaC               | Terraform                                   | State in S3, with S3 native locking.                                                                |
+| CI/CD             | GitHub Actions on push to `main`            | OIDC role assumption (no static AWS keys).                                                          |
+| Observability     | CloudWatch Logs + 2 alarms → SNS → email    | EC2 CPU > 80% (5min), instance status check failed.                                                 |
+| Backups           | Neon restore history                        | Plus the final RDS snapshot `collabspace-final-202605071708` from the move.                         |
+| Auth (app-level)  | NextAuth + GitHub OAuth (already wired)     | Add a production OAuth app pointed at the prod domain.                                              |
 
 ## 3. Architecture
 
@@ -70,11 +70,11 @@
                                │           │
                                └─────┬─────┘
                                      │
-                                     ▼ (private subnet, security group)
+                                     ▼ (TLS, pooled connection)
                             ┌────────────────┐
-                            │ RDS Postgres   │
-                            │ db.t3.micro    │
-                            │ single-AZ      │
+                            │ Neon Postgres  │
+                            │ free plan      │
+                            │ AWS us-east-2  │
                             └────────────────┘
 
    GitHub Actions ──▶ ECR push ──▶ SSH/SSM RunCommand ──▶ docker compose pull && up
@@ -86,11 +86,10 @@
 
 ### Networking
 
-- 1 VPC with 2 public subnets in 2 AZs (RDS requires a subnet group across ≥2 AZs even when single-AZ).
+- 1 VPC with 2 public subnets in 2 AZs (RDS needed a subnet group across ≥2 AZs; kept after the move to Neon).
 - Internet gateway. **No NAT gateway** ($32/mo — would blow the budget).
 - Security groups:
   - `sg-web`: ingress 22 (your IP only), 80, 443 from `0.0.0.0/0`.
-  - `sg-db`: ingress 5432 from `sg-web` only.
 
 ### Compute
 
@@ -105,10 +104,13 @@
 
 ### Database
 
-- RDS Postgres 16, `db.t3.micro`, single-AZ, 20 GB gp3 storage, storage autoscaling off.
-- Automated backups: 7-day retention, default backup window.
-- Deletion protection: on.
-- Final snapshot on destroy: yes (named with timestamp).
+- Neon Postgres 16 on the free plan, project `collabspace` in AWS us-east-2. Not managed by Terraform.
+- The app connects through Neon's connection pooler (`database_url`, host contains `-pooler`); Prisma Migrate uses the
+  direct connection (`database_url_unpooled`, Prisma's `directUrl`). Both are SSM parameters Terraform creates as
+  placeholders and never overwrites; set them with `aws ssm put-parameter --overwrite`, with `&connect_timeout=15`
+  appended so the first query can wake a sleeping compute.
+- Until December 2026 this was RDS Postgres 16 (`db.t3.micro`). Its final snapshot,
+  `collabspace-final-202605071708`, is kept and can be deleted once it's no longer wanted.
 
 ### Storage / registry
 
@@ -170,20 +172,16 @@ SSM Parameter Store, all under `/collabspace/prod/`:
 | Item                               | Monthly     |
 | ---------------------------------- | ----------- |
 | EC2 t3.micro on-demand (us-east-2) | ~$7.50      |
-| RDS db.t3.micro single-AZ          | ~$13.00     |
+| Neon Postgres (free plan)          | $0          |
 | EBS 30 GB gp3                      | ~$2.40      |
-| RDS storage 20 GB gp3              | ~$2.30      |
+| Public IPv4 address (EIP)          | ~$3.60      |
 | Route 53 + domain                  | ~$1.60      |
-| Misc (Logs, ECR, S3, DDB)          | ~$1.00      |
-| **Total**                          | **~$28/mo** |
+| Misc (Logs, ECR, S3)               | ~$0.50      |
+| **Total**                          | **~$16/mo** |
 
-> ⚠️ Year 2 is **above the stated $20/mo ceiling**. Three options when free tier expires:
->
-> 1. Buy a 1-year Reserved Instance for the t3.micro (~$4/mo, saves ~$3.50).
-> 2. Move Postgres onto the EC2 host (kill RDS, ~$15 saved, lose managed backups).
-> 3. Accept ~$28/mo and treat it as the cost of a real demo URL.
->
-> Decide at month 11. Calendar reminder belongs in your personal system, not in code.
+> The AWS free-tier credits ran out in September 2026. With RDS the bill was ~$31/mo before tax,
+> above the $20/mo ceiling. In December 2026 Postgres moved to Neon's free plan, which brings it
+> to ~$16/mo before tax. Prices above are USD; Ontario HST (13%) is added on top.
 
 ## 6. Deploy flow
 
@@ -209,7 +207,7 @@ Outputs the role ARN to add to GitHub repo secrets as `AWS_DEPLOY_ROLE_ARN`.
 ```
 cd infra
 terraform init          # uses S3 backend
-terraform apply         # creates VPC, EC2, RDS, ECR, Route 53, SSM, alarms
+terraform apply         # creates VPC, EC2, ECR, Route 53, SSM, alarms (the database is on Neon)
 ```
 
 After apply: SSH/SSM into the instance, install Docker + Compose + the CloudWatch Agent via user-data (so this is automatic on first boot), and the host pulls the `docker-compose.yml` from a known path in the repo at deploy time.
@@ -265,12 +263,13 @@ Single instance, single deploy → no risk of two containers racing on migration
 
 ## 9. Backups and recovery
 
-- **RDS**: 7-day automated backups + transaction logs. Point-in-time restore via `aws rds restore-db-instance-to-point-in-time`. Tested by you once after first deploy: spin up a restore into a `-restore-test` instance, verify it boots, delete it.
-- **Yjs document state**: lives in Postgres (already implemented in commit `4bf6c50`). RDS backup covers it.
+- **Database**: Neon keeps a restore history of the database (how far back depends on the plan). The final RDS snapshot `collabspace-final-202605071708` holds the data as of the move to Neon.
+- **Yjs document state**: lives in Postgres (already implemented in commit `4bf6c50`). The database backups cover it.
 - **Awareness state**: ephemeral, not backed up. Correct.
 - **Code & infra**: GitHub. Terraform state in S3 with versioning on (so a bad apply can be rolled back).
 - **EC2 host**: cattle, not pets. If the instance dies, `terraform apply` recreates it; the user-data script reinstalls Docker, pulls images from ECR, and starts compose. Total downtime to recover from a dead instance: ~5 minutes.
-- **What's NOT backed up**: Caddy's local cert cache. Let's Encrypt rate-limits new cert issuance to 5/week per domain. If we destroy and recreate the EC2 several times in quick succession we can hit it. Mitigation: persist `/var/lib/caddy` to a small EBS volume that survives instance replacement (a `aws_ebs_volume` + `aws_volume_attachment` separate from the root volume).
+- **Caddy certificates**: Let's Encrypt rate-limits new cert issuance to 5/week per domain, so Caddy's `/data` lives on a separate 1 GB EBS volume (`collabspace-caddy-data`, mounted at `/opt/collabspace/caddy-data`) that survives instance replacement.
+- **Docker images**: each deploy deletes images no container uses (`docker image prune -af`); any release can be pulled again from ECR.
 
 ## 10. Year-2 migration path to ECS Fargate + ALB
 
@@ -284,9 +283,9 @@ When the demo grows past one instance worth of traffic (or you just want the res
 4. Separate Fargate service for `sync` with `deregistration_delay = 0` and **sticky sessions enabled on the target group** (already noted in CLAUDE.md as a constraint).
 5. Caddy goes away. ALB does TLS termination and path routing (`/yjs` → sync TG, default → web TG).
 6. SSM secrets stay; ECS task definition references them via `secrets` block.
-7. Drop the EC2. RDS stays put.
+7. Drop the EC2. Neon stays put.
 
-Year-2 cost with ECS path: ~$45/mo (ALB $16, two Fargate tasks ~$18, RDS ~$13).
+Year-2 cost with ECS path: ~$34/mo (ALB $16, two Fargate tasks ~$18, Neon free plan).
 
 ## 11. Open items / TBD
 
@@ -303,7 +302,7 @@ Rough order, not a commitment:
 
 1. **Bootstrap module**: TF state bucket, GitHub OIDC provider, deploy IAM role.
 2. **Main TF module — networking**: VPC, subnets, IGW, security groups.
-3. **Main TF module — data**: RDS subnet group, RDS instance, SSM parameter _paths_ (values populated out-of-band).
+3. **Main TF module — data**: RDS subnet group, RDS instance, SSM parameter _paths_ (values populated out-of-band). RDS was replaced by Neon in December 2026.
 4. **Main TF module — compute**: ECR repos, EC2 instance + EIP + IAM instance profile, user-data script (installs Docker, Compose, CloudWatch Agent, fetches `docker-compose.yml`).
 5. **Main TF module — DNS + observability**: hosted zone, A record, log groups, alarms, SNS topic, email subscription.
 6. **Repo additions**:
@@ -316,4 +315,4 @@ Rough order, not a commitment:
    - `src/app/api/health/route.ts` — health endpoint.
    - `.github/workflows/deploy.yml` — CI/CD.
 7. **First deploy**: bootstrap apply → main apply → put secrets into SSM → push to main → verify.
-8. **Post-deploy verification**: two-browser-session test (regular + incognito), TLS cert validity, alarm fires when you `stress` the instance, log lines visible in CloudWatch, restore-test drill on RDS.
+8. **Post-deploy verification**: two-browser-session test (regular + incognito), TLS cert validity, alarm fires when you `stress` the instance, log lines visible in CloudWatch, restore-test drill on the database.

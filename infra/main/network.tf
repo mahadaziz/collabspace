@@ -95,29 +95,3 @@ resource "aws_vpc_security_group_egress_rule" "web_all" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
-
-resource "aws_security_group" "db" {
-  name        = "${var.project_name}-db"
-  description = "RDS Postgres: ingress only from web SG"
-  vpc_id      = aws_vpc.main.id
-
-  tags = {
-    Name = "${var.project_name}-db"
-  }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "db_from_web" {
-  security_group_id            = aws_security_group.db.id
-  description                  = "Postgres from web SG"
-  from_port                    = 5432
-  to_port                      = 5432
-  ip_protocol                  = "tcp"
-  referenced_security_group_id = aws_security_group.web.id
-}
-
-resource "aws_vpc_security_group_egress_rule" "db_all" {
-  security_group_id = aws_security_group.db.id
-  description       = "All outbound"
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-}

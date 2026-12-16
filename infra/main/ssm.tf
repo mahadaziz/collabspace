@@ -41,17 +41,6 @@ resource "aws_ssm_parameter" "database_url_unpooled" {
   }
 }
 
-resource "aws_ssm_parameter" "db_master_password" {
-  name        = "${local.ssm_prefix}/db_master_password"
-  description = "Raw RDS master password. Stored for break-glass recovery; the app uses database_url instead."
-  type        = "SecureString"
-  value       = random_password.db_master.result
-
-  tags = {
-    Sensitive = "true"
-  }
-}
-
 resource "aws_ssm_parameter" "nextauth_url" {
   name        = "${local.ssm_prefix}/nextauth_url"
   description = "Public origin used by NextAuth for callback URLs."
