@@ -37,7 +37,7 @@
 | WebSocket routing | Path-based: `wss://${DOMAIN}/yjs`                | Caddy proxies `/yjs` to sync container, everything else to Next.js.                                 |
 | Secrets           | SSM Parameter Store (SecureString)               | Fetched at container startup via IAM instance profile.                                              |
 | Image registry    | ECR private repo                                 | Free tier 500 MB storage for first 12 months.                                                       |
-| IaC               | Terraform                                        | State in S3 + DynamoDB lock table.                                                                  |
+| IaC               | Terraform                                        | State in S3, with S3 native locking.                                                                |
 | CI/CD             | GitHub Actions on push to `main`                 | OIDC role assumption (no static AWS keys).                                                          |
 | Observability     | CloudWatch Logs + 2 alarms → SNS → email         | EC2 CPU > 80% (5min), instance status check failed.                                                 |
 | Backups           | RDS automated backups, 7-day retention           | Single-AZ; restore via point-in-time within window.                                                 |
@@ -144,7 +144,7 @@ SSM Parameter Store, all under `/collabspace/prod/`:
 ### Terraform state
 
 - S3 bucket `collabspace-tfstate-${random_suffix}`, versioning on, public access block on, server-side encryption.
-- DynamoDB table `collabspace-tfstate-locks`, on-demand billing, partition key `LockID`.
+- DynamoDB table `collabspace-tfstate-locks`, on-demand billing, partition key `LockID`. No longer used: `infra/main` now locks state with S3 native locking (`use_lockfile`).
 - Bootstrap problem: these resources must exist before `terraform init` can use them as a backend. Plan: a one-shot `bootstrap/` Terraform module with local state that creates the bucket and table, applied once manually. Main module then uses the S3 backend.
 
 ## 5. Cost estimate

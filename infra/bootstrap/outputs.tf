@@ -4,7 +4,7 @@ output "state_bucket_name" {
 }
 
 output "state_lock_table_name" {
-  description = "DynamoDB table for Terraform state locking. Reference as backend.dynamodb_table in infra/main."
+  description = "DynamoDB table that used to lock Terraform state. No longer used: infra/main now uses S3 native locking (backend.use_lockfile)."
   value       = aws_dynamodb_table.tfstate_lock.name
 }
 
