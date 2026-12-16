@@ -17,7 +17,7 @@ Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4. Editor and sync 
 ```bash
 npm install
 cp .env.local.example .env.local   # fill in secrets when needed
-cp .env.local.example .env         # Prisma reads DATABASE_URL from .env
+cp .env.local.example .env         # Prisma reads DATABASE_URL and DATABASE_URL_UNPOOLED from .env
 npm run db:up                      # start Postgres on :5432
 npm run db:migrate                 # apply Prisma migrations
 ```

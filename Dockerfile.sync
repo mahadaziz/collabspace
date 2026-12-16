@@ -9,6 +9,7 @@ COPY prisma ./prisma
 # next-auth (for jwt decode), @prisma/client, ws, y-websocket, yjs.
 RUN npm ci --omit=dev && \
     DATABASE_URL="postgres://build:build@localhost:5432/build?schema=public" \
+    DATABASE_URL_UNPOOLED="postgres://build:build@localhost:5432/build?schema=public" \
     npx prisma generate
 
 FROM node:${NODE_VERSION} AS runner

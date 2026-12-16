@@ -25,6 +25,19 @@ resource "aws_ssm_parameter" "database_url" {
   }
 }
 
+# Direct (non-pooled) connection used by Prisma Migrate. RDS has no pooler,
+# so it's the same URL as database_url.
+resource "aws_ssm_parameter" "database_url_unpooled" {
+  name        = "${local.ssm_prefix}/database_url_unpooled"
+  description = "Direct (non-pooled) Postgres connection URL used by Prisma Migrate."
+  type        = "SecureString"
+  value       = aws_ssm_parameter.database_url.value
+
+  tags = {
+    Sensitive = "true"
+  }
+}
+
 resource "aws_ssm_parameter" "db_master_password" {
   name        = "${local.ssm_prefix}/db_master_password"
   description = "Raw RDS master password. Stored for break-glass recovery; the app uses database_url instead."

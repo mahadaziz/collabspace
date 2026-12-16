@@ -6,8 +6,13 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // Used by the app at runtime. In production this goes through Neon's
+  // connection pooler.
+  url       = env("DATABASE_URL")
+  // Used by Prisma Migrate, which needs a direct (non-pooled) connection.
+  // Without a pooler, set it to the same value as DATABASE_URL.
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 model User {

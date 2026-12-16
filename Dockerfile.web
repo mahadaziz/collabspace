@@ -18,9 +18,10 @@ COPY . .
 # build` working without args for local testing.
 ARG NEXT_PUBLIC_SYNC_URL=ws://localhost:1234
 ENV NEXT_PUBLIC_SYNC_URL=$NEXT_PUBLIC_SYNC_URL
-# DATABASE_URL is needed by `prisma generate` even though generate does not
-# connect. A dummy value is fine.
+# The database URLs are needed by `prisma generate` even though generate does
+# not connect. Dummy values are fine.
 ENV DATABASE_URL="postgres://build:build@localhost:5432/build?schema=public"
+ENV DATABASE_URL_UNPOOLED="postgres://build:build@localhost:5432/build?schema=public"
 RUN npx prisma generate
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build

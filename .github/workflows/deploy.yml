@@ -34,6 +34,7 @@ jobs:
       - run: npm run build
         env:
           DATABASE_URL: postgres://build:build@localhost:5432/build?schema=public
+          DATABASE_URL_UNPOOLED: postgres://build:build@localhost:5432/build?schema=public
 
   build:
     needs: test
