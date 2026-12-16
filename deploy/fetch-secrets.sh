@@ -20,8 +20,18 @@ aws ssm get-parameters-by-path \
 		# Strip the prefix and uppercase the key.
 		key="${name#"$PREFIX/"}"
 		key="$(echo "$key" | tr '[:lower:]' '[:upper:]')"
-		# Quote the value safely (handles =, spaces, special chars).
-		printf '%s=%q\n' "$key" "$value"
+		# Single-quote the value. Compose reads single-quoted values exactly
+		# as written, with no escapes or ${} expansion. (This used to use
+		# printf %q, whose backslash escapes Compose kept: the "?" in
+		# DATABASE_URL became "\?", so Prisma saw a database named
+		# "collabspace\".) A value can't contain a single quote itself.
+		case "$value" in
+		*"'"*)
+			echo "[fetch-secrets] $key contains a single quote; refusing to write it" >&2
+			exit 1
+			;;
+		esac
+		printf "%s='%s'\n" "$key" "$value"
 	done > "$TMP"
 
 install -m 0600 "$TMP" "$OUT"

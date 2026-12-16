@@ -1,37 +1,40 @@
 # SSM parameters for application secrets and config.
 #
 # Two patterns here:
-# 1. Values that Terraform knows (DB URL, public URLs) — TF sets them and
-#    keeps them in sync on every apply.
-# 2. Values that come from outside AWS (NextAuth secret, GitHub OAuth) —
-#    TF creates the parameter as a placeholder and ignores subsequent
-#    value changes. You populate the real value with `aws ssm put-parameter`.
+# 1. Values that Terraform knows (public URLs) — TF sets them and keeps
+#    them in sync on every apply.
+# 2. Values that come from outside AWS (the Neon database URLs, NextAuth
+#    secret, GitHub OAuth) — TF creates the parameter as a placeholder and
+#    ignores subsequent value changes. You populate the real value with
+#    `aws ssm put-parameter --overwrite`.
 
+# The database is on Neon. Both URLs come from the Neon console's Connect
+# dialog, with "&connect_timeout=15" appended so the first query after Neon
+# scales to zero has time to wake the compute.
 resource "aws_ssm_parameter" "database_url" {
   name        = "${local.ssm_prefix}/database_url"
   description = "Postgres connection URL consumed by the Next.js app and Prisma."
   type        = "SecureString"
-  value = format(
-    "postgres://%s:%s@%s:%d/%s?schema=public",
-    var.db_username,
-    urlencode(random_password.db_master.result),
-    aws_db_instance.main.address,
-    aws_db_instance.main.port,
-    var.db_name,
-  )
+  value       = "PLACEHOLDER-replace-with-aws-ssm-put-parameter"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 
   tags = {
     Sensitive = "true"
   }
 }
 
-# Direct (non-pooled) connection used by Prisma Migrate. RDS has no pooler,
-# so it's the same URL as database_url.
 resource "aws_ssm_parameter" "database_url_unpooled" {
   name        = "${local.ssm_prefix}/database_url_unpooled"
   description = "Direct (non-pooled) Postgres connection URL used by Prisma Migrate."
   type        = "SecureString"
-  value       = aws_ssm_parameter.database_url.value
+  value       = "PLACEHOLDER-replace-with-aws-ssm-put-parameter"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 
   tags = {
     Sensitive = "true"
