@@ -1,18 +1,21 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, PencilLine } from 'lucide-react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import { RenameDialog } from '@/components/documents/RenameDialog';
 import { colorForUserId } from '@/lib/user-color';
 import { ConnectionStatus } from './ConnectionStatus';
 import { Presence } from './Presence';
 import { ShareDialog } from './ShareDialog';
 import { Toolbar } from './Toolbar';
 import { useCollabConnection, type CollabConnection } from './useCollabConnection';
+
+const TITLE_ID = 'document-title';
 
 type EditorProps = {
   docId: string;
@@ -24,10 +27,9 @@ type EditorProps = {
 };
 
 export function Editor({ docId, title, token, userId, userName, isOwner }: EditorProps) {
-  const { connection, accessLost, announceAccessChange, confirmLeaving } = useCollabConnection(
-    docId,
-    token,
-  );
+  const { connection, accessLost, announceAccessChange, announceRename, confirmLeaving } =
+    useCollabConnection(docId, token);
+  const [renaming, setRenaming] = useState(false);
   const color = colorForUserId(userId);
 
   return (
@@ -44,18 +46,42 @@ export function Editor({ docId, title, token, userId, userName, isOwner }: Edito
         >
           <ArrowLeft className="size-5" aria-hidden />
         </Link>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight">{title}</h1>
+        <h1 id={TITLE_ID} className="flex min-w-0 flex-1 text-lg font-bold tracking-tight">
+          {accessLost ? (
+            <span className="truncate">{title}</span>
+          ) : (
+            <button
+              type="button"
+              title="Rename"
+              onClick={() => setRenaming(true)}
+              className="-ml-2 flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 hover:bg-desk"
+            >
+              <span className="truncate">{title}</span>
+              <PencilLine className="size-4 shrink-0 text-muted" aria-hidden />
+            </button>
+          )}
+        </h1>
         {!accessLost && <ConnectionStatus provider={connection?.provider} />}
         <Presence
           awareness={connection?.provider.awareness}
           self={{ id: userId, name: userName, color }}
         />
-        {isOwner && <ShareDialog docId={docId} title={title} onRemoved={announceAccessChange} />}
+        {isOwner && !accessLost && (
+          <ShareDialog docId={docId} title={title} onRemoved={announceAccessChange} />
+        )}
       </header>
+      {!accessLost && (
+        <RenameDialog
+          docId={docId}
+          title={title}
+          open={renaming}
+          onClose={() => setRenaming(false)}
+          onRenamed={announceRename}
+        />
+      )}
       {connection ? (
         <EditorSurface
           connection={connection}
-          title={title}
           userId={userId}
           userName={userName}
           color={color}
@@ -70,14 +96,12 @@ export function Editor({ docId, title, token, userId, userName, isOwner }: Edito
 
 function EditorSurface({
   connection: { ydoc, provider },
-  title,
   userId,
   userName,
   color,
   accessLost,
 }: {
   connection: CollabConnection;
-  title: string;
   userId: string;
   userName: string;
   color: string;
@@ -93,7 +117,7 @@ function EditorSurface({
           user: { id: userId, name: userName, color },
         }),
       ],
-      editorProps: { attributes: { 'aria-label': title } },
+      editorProps: { attributes: { 'aria-labelledby': TITLE_ID } },
       immediatelyRender: false,
     },
     [ydoc, provider, userId, userName, color],
@@ -109,7 +133,7 @@ function EditorSurface({
         accessLost ? (
           <p role="alert" className="flex h-full items-center gap-2 px-2 text-sm font-medium">
             <span aria-hidden className="size-2 shrink-0 rounded-full bg-caret-rose" />
-            You no longer have access to this document. This copy is read-only.
+            This document was deleted, or you no longer have access. This copy is read-only.
           </p>
         ) : (
           editor && <Toolbar editor={editor} />

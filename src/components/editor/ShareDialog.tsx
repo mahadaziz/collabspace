@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Check, Copy, UserPlus, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
+import { Dialog } from '@/components/ui/Dialog';
 import type { SharingState } from '@/lib/sharing';
 
 type ShareDialogProps = {
@@ -13,8 +14,8 @@ type ShareDialogProps = {
 };
 
 export function ShareDialog({ docId, title, onRemoved }: ShareDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const peopleHeading = useRef<HTMLHeadingElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const [sharing, setSharing] = useState<SharingState | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -38,7 +39,7 @@ export function ShareDialog({ docId, title, onRemoved }: ShareDialogProps) {
   }
 
   function open() {
-    dialog.current?.showModal();
+    setIsOpen(true);
     // Load it each time, because people can join while the document is open.
     void request('GET', 'sharing');
   }
@@ -70,99 +71,88 @@ export function ShareDialog({ docId, title, onRemoved }: ShareDialogProps) {
         <span className="max-sm:hidden">Share</span>
       </button>
 
-      <dialog
-        ref={dialog}
-        aria-labelledby="share-title"
-        // The dialog has no padding of its own, so a click on it is on the backdrop.
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-paper text-ink shadow-sheet backdrop:bg-ink/45"
-      >
-        <div className="p-6 sm:p-7">
-          <div className="flex items-start justify-between gap-4">
-            <h2
-              id="share-title"
-              className="min-w-0 text-xl font-bold tracking-tight wrap-break-word"
-            >
-              Share “{title}”
-            </h2>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={() => dialog.current?.close()}
-              className="-mt-1.5 -mr-2 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-desk"
-            >
-              <X className="size-5" aria-hidden />
-            </button>
-          </div>
-
-          {sharing && (
-            <>
-              {sharing.inviteToken ? (
-                <InviteLink
-                  key={sharing.inviteToken}
-                  token={sharing.inviteToken}
-                  busy={busy}
-                  onTurnOff={() =>
-                    request(
-                      'DELETE',
-                      'invite-link',
-                      'The link is off. People who already joined can still edit.',
-                    )
-                  }
-                />
-              ) : (
-                <>
-                  <p className="mt-2 leading-relaxed text-muted">
-                    Create a link and send it to the people you want to write with. Anyone who has
-                    it can edit after signing in with GitHub.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => request('POST', 'invite-link')}
-                    className="mt-5 h-11 w-full cursor-pointer rounded-lg bg-marker px-5 font-semibold transition-colors hover:bg-[#f5cb1f] disabled:cursor-default"
-                  >
-                    Create invite link
-                  </button>
-                </>
-              )}
-
-              <h3
-                ref={peopleHeading}
-                tabIndex={-1}
-                className="mt-7 text-sm font-semibold text-muted outline-none"
-              >
-                People with access
-              </h3>
-              <ul className="mt-2 max-h-64 overflow-y-auto">
-                {sharing.people.map((person) => (
-                  <li key={person.id} className="flex items-center gap-3 py-2">
-                    <Avatar userId={person.id} name={person.name} />
-                    <span className="min-w-0 flex-1 truncate font-medium">{person.name}</span>
-                    {person.isOwner ? (
-                      <span className="text-sm text-muted">Owner</span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Remove ${person.name}`}
-                        onClick={() => remove(person)}
-                        className="-mr-2 h-9 cursor-pointer rounded-lg px-2 text-sm font-medium hover:bg-desk disabled:cursor-default"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          <p role="status" className="text-sm leading-relaxed text-pretty not-empty:mt-4">
-            {message || (sharing ? '' : 'Loading…')}
-          </p>
+      <Dialog open={isOpen} onClose={() => setIsOpen(false)} label={`Share “${title}”`}>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="min-w-0 text-xl font-bold tracking-tight wrap-break-word">
+            Share “{title}”
+          </h2>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setIsOpen(false)}
+            className="-mt-1.5 -mr-2 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-desk"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
         </div>
-      </dialog>
+
+        {sharing && (
+          <>
+            {sharing.inviteToken ? (
+              <InviteLink
+                key={sharing.inviteToken}
+                token={sharing.inviteToken}
+                busy={busy}
+                onTurnOff={() =>
+                  request(
+                    'DELETE',
+                    'invite-link',
+                    'The link is off. People who already joined can still edit.',
+                  )
+                }
+              />
+            ) : (
+              <>
+                <p className="mt-2 leading-relaxed text-muted">
+                  Create a link and send it to the people you want to write with. Anyone who has it
+                  can edit after signing in with GitHub.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => request('POST', 'invite-link')}
+                  className="mt-5 h-11 w-full cursor-pointer rounded-lg bg-marker px-5 font-semibold transition-colors hover:bg-[#f5cb1f] disabled:cursor-default"
+                >
+                  Create invite link
+                </button>
+              </>
+            )}
+
+            <h3
+              ref={peopleHeading}
+              tabIndex={-1}
+              className="mt-7 text-sm font-semibold text-muted outline-none"
+            >
+              People with access
+            </h3>
+            <ul className="mt-2 max-h-64 overflow-y-auto">
+              {sharing.people.map((person) => (
+                <li key={person.id} className="flex items-center gap-3 py-2">
+                  <Avatar userId={person.id} name={person.name} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{person.name}</span>
+                  {person.isOwner ? (
+                    <span className="text-sm text-muted">Owner</span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Remove ${person.name}`}
+                      onClick={() => remove(person)}
+                      className="-mr-2 h-9 cursor-pointer rounded-lg px-2 text-sm font-medium hover:bg-desk disabled:cursor-default"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <p role="status" className="text-sm leading-relaxed text-pretty not-empty:mt-4">
+          {message || (sharing ? '' : 'Loading…')}
+        </p>
+      </Dialog>
     </>
   );
 }
