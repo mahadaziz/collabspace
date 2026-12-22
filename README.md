@@ -38,7 +38,7 @@ Some decisions worth a look:
 
 | Part           | Tools                                                          |
 | -------------- | -------------------------------------------------------------- |
-| App            | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4  |
+| App            | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4  |
 | Editor         | Tiptap 3, Yjs                                                  |
 | Sync server    | Node.js, `ws`, `@y/websocket-server`                           |
 | Sign-in        | Auth.js with GitHub                                            |
