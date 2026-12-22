@@ -1,4 +1,4 @@
-ARG NODE_VERSION=20-alpine
+ARG NODE_VERSION=26-alpine
 
 # Stage 1: install all deps (incl. dev) so we can build.
 FROM node:${NODE_VERSION} AS deps
