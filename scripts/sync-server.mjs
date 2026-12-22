@@ -9,7 +9,9 @@ import { decode } from 'next-auth/jwt';
 const PORT = Number(process.env.PORT ?? 1234);
 const HOST = process.env.HOST ?? 'localhost';
 const DEBOUNCE_MS = 10_000;
-const SESSION_COOKIE_NAME = 'authjs.session-token';
+// Auth.js salts each token with the name of its cookie, which gains the
+// __Secure- prefix when the site is served over HTTPS.
+const SESSION_COOKIE_NAMES = ['authjs.session-token', '__Secure-authjs.session-token'];
 const AUTH_SECRET = process.env.AUTH_SECRET;
 
 if (!AUTH_SECRET) {
@@ -20,14 +22,22 @@ if (!AUTH_SECRET) {
 const prisma = new PrismaClient();
 const debounceTimers = new Map();
 
+async function verifyToken(token) {
+  for (const salt of SESSION_COOKIE_NAMES) {
+    try {
+      return await decode({ token, secret: AUTH_SECRET, salt });
+    } catch {
+      // Not made with this cookie name, or not valid at all. Try the next one.
+    }
+  }
+  return null;
+}
+
 async function persistDoc(docName, ydoc) {
   const update = Y.encodeStateAsUpdate(ydoc);
   const content = Buffer.from(update);
-  await prisma.document.upsert({
-    where: { id: docName },
-    create: { id: docName, content },
-    update: { content },
-  });
+  // The row always exists: nobody can connect without access to it.
+  await prisma.document.update({ where: { id: docName }, data: { content } });
   console.log(`[sync] snapshotted ${docName} (${content.length} bytes)`);
 }
 
@@ -99,11 +109,7 @@ httpServer.on('upgrade', async (req, socket, head) => {
       return;
     }
 
-    const payload = await decode({
-      token,
-      secret: AUTH_SECRET,
-      salt: SESSION_COOKIE_NAME,
-    });
+    const payload = await verifyToken(token);
 
     if (!payload || typeof payload.userId !== 'string') {
       rejectHttp(socket, 401, 'Unauthorized');
@@ -113,6 +119,11 @@ httpServer.on('upgrade', async (req, socket, head) => {
     const access = await prisma.documentCollaborator.findUnique({
       where: { userId_documentId: { userId: payload.userId, documentId } },
     });
+
+    // Load the document before completing the upgrade. The client sends its
+    // first sync message as soon as the socket opens, and it would be lost if
+    // we were still waiting for Postgres with no message listener attached.
+    if (access) await getYDoc(documentId, true).whenInitialized;
 
     // Per spec, signal lack of access via WS close code 4001 (post-handshake).
     // We complete the upgrade and let the connection handler close it.
