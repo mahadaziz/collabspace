@@ -14,9 +14,12 @@ const ACCESS_CHECK_MS = 5_000;
 // Docker kills the process 10 s after asking it to stop.
 const SHUTDOWN_LIMIT_MS = 8_000;
 const DRAIN_LIMIT_MS = 2_000;
-// Sent by the owner's browser after removing someone. Keep in step with
+// Our own message types. Keep them in step with
 // src/components/editor/useCollabConnection.ts. The Yjs protocol uses 0 to 3.
+// Sent by the owner's browser after removing someone.
 const MESSAGE_ACCESS_CHANGED = 100;
+// Sent by a browser after renaming the document, and passed on to the others.
+const MESSAGE_RENAMED = 101;
 // Auth.js salts each token with the name of its cookie, which gains the
 // __Secure- prefix when the site is served over HTTPS.
 const SESSION_COOKIE_NAMES = ['authjs.session-token', '__Secure-authjs.session-token'];
@@ -52,9 +55,17 @@ async function writeSnapshot(docName, ydoc) {
   // Cleared before the write, so an edit made during it marks the document again.
   unsaved.delete(docName);
   try {
-    // The row always exists: nobody can connect without access to it.
-    await prisma.document.update({ where: { id: docName }, data: { content } });
-    console.log(`[sync] snapshotted ${docName} (${content.length} bytes)`);
+    // Matches nothing if the document was deleted while it was open. That isn't
+    // a failure: there is nothing left to save, now or at shutdown.
+    const { count } = await prisma.document.updateMany({
+      where: { id: docName },
+      data: { content },
+    });
+    console.log(
+      count === 0
+        ? `[sync] ${docName} was deleted, so there is nothing to save`
+        : `[sync] snapshotted ${docName} (${content.length} bytes)`,
+    );
   } catch (err) {
     unsaved.set(docName, ydoc);
     console.error(`[sync] snapshot failed for ${docName}:`, err);
@@ -104,10 +115,10 @@ setContentInitializor(async (ydoc) => {
   });
 });
 
-// Access is checked when someone connects, but they can be removed while the
-// document is open. Check again whenever it changes, at most once per interval,
-// so that nobody who was removed keeps reading or writing. An idle document
-// makes no queries, which lets the database go to sleep.
+// Access is checked when someone connects, but they can be removed, or the
+// document deleted, while they have it open. Check again whenever it changes, at
+// most once per interval, so that nobody without access keeps reading or
+// writing. An idle document makes no queries, which lets the database go to sleep.
 const accessChecks = new Map();
 
 function checkAccess(docName, ydoc) {
@@ -168,7 +179,13 @@ wss.on('connection', async (conn, req) => {
   await doc.whenInitialized;
   setupWSConnection(conn, req);
   conn.on('message', (data) => {
-    if (new Uint8Array(data)[0] === MESSAGE_ACCESS_CHANGED) checkAccess(docName, doc);
+    const type = new Uint8Array(data)[0];
+    if (type === MESSAGE_ACCESS_CHANGED) checkAccess(docName, doc);
+    if (type === MESSAGE_RENAMED) {
+      for (const other of doc.conns.keys()) {
+        if (other !== conn) other.send(Uint8Array.of(MESSAGE_RENAMED));
+      }
+    }
   });
 });
 

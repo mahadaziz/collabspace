@@ -11,7 +11,7 @@ A real-time document editor, like a small Google Docs. Several people can write 
 - **Live editing** with named cursors, selections and a list of who is in the document.
 - **Offline edits that merge.** Changes made while disconnected are combined when the connection returns.
 - **Sharing by invite link.** The owner can turn the link off or remove people, which also disconnects any tab they have open.
-- **GitHub sign-in**, and a dashboard with a preview of each document.
+- **GitHub sign-in**, and a dashboard to preview, rename and delete your documents.
 
 ![A document open in the editor, with another person's cursor in the text and the Share button in the corner.](docs/editor.png)
 
@@ -81,4 +81,4 @@ To see two people in one document, share it and open the invite link in another 
 
 - There is one sync server, and open documents live in its memory. Running several would need every connection for a document to reach the same one.
 - Everyone invited can edit. There is no view-only access yet.
-- Documents can't be renamed or deleted yet.
+- Deleting a document is permanent. There is no trash to restore it from.

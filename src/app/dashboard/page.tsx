@@ -6,6 +6,7 @@ import { auth } from '@/auth';
 import { Logo } from '@/components/brand/Logo';
 import { Avatar } from '@/components/ui/Avatar';
 import { previewBlocks } from '@/lib/doc-preview';
+import { MAX_TITLE_LENGTH } from '@/lib/document-title';
 import { prisma } from '@/lib/prisma';
 import { formatRelativeTime } from '@/lib/relative-time';
 import { DocumentCard } from './document-card';
@@ -109,7 +110,7 @@ function NewDocumentForm() {
         name="title"
         aria-label="Document name"
         placeholder="Document name"
-        maxLength={120}
+        maxLength={MAX_TITLE_LENGTH}
         autoComplete="off"
         className="h-12 min-w-0 flex-1 rounded-lg border border-line bg-paper px-4 placeholder:text-muted sm:w-60"
       />

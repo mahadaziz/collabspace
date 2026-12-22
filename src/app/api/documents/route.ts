@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
+import { cleanTitle } from '@/lib/document-title';
 import { prisma } from '@/lib/prisma';
 
 export async function POST(req: NextRequest) {
@@ -9,17 +10,16 @@ export async function POST(req: NextRequest) {
   }
 
   const contentType = req.headers.get('content-type') ?? '';
-  let title = 'Untitled';
+  let title: string | null = null;
   if (contentType.includes('application/json')) {
     const body = (await req.json().catch(() => ({}))) as { title?: unknown };
-    if (typeof body.title === 'string' && body.title.trim()) title = body.title.trim();
+    title = cleanTitle(body.title);
   } else if (
     contentType.includes('application/x-www-form-urlencoded') ||
     contentType.includes('multipart/form-data')
   ) {
     const form = await req.formData();
-    const t = form.get('title');
-    if (typeof t === 'string' && t.trim()) title = t.trim();
+    title = cleanTitle(form.get('title'));
   }
 
   const id = crypto.randomUUID();
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
 
   await prisma.$transaction([
     prisma.document.create({
-      data: { id, title, ownerId: userId, content: Buffer.alloc(0) },
+      data: { id, title: title ?? 'Untitled', ownerId: userId, content: Buffer.alloc(0) },
     }),
     prisma.documentCollaborator.create({
       data: { userId, documentId: id, role: 'owner' },
