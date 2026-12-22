@@ -6,8 +6,8 @@ export function SignOutButton() {
   return (
     <button
       type="button"
-      onClick={() => signOut({ redirectTo: '/sign-in' })}
-      className="text-sm text-neutral-600 hover:text-neutral-900"
+      onClick={() => signOut({ redirectTo: '/' })}
+      className="cursor-pointer py-2 text-[15px] font-medium text-muted hover:text-ink hover:underline"
     >
       Sign out
     </button>

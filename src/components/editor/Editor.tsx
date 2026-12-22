@@ -1,19 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import {
-  EditorContent,
-  useEditor,
-  useEditorState,
-  type Editor as TiptapEditor,
-} from '@tiptap/react';
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import * as Y from 'yjs';
-import { WebsocketProvider } from 'y-websocket';
 import { colorForUserId } from '@/lib/user-color';
-import { PresenceSidebar } from './PresenceSidebar';
+import { ConnectionStatus } from './ConnectionStatus';
+import { Presence } from './Presence';
+import { Toolbar } from './Toolbar';
+import { useCollabConnection, type CollabConnection } from './useCollabConnection';
 
 type EditorProps = {
   docId: string;
@@ -23,23 +21,56 @@ type EditorProps = {
   userName: string;
 };
 
-const SYNC_URL = process.env.NEXT_PUBLIC_SYNC_URL ?? 'ws://localhost:1234';
-
 export function Editor({ docId, title, token, userId, userName }: EditorProps) {
-  const [ydoc] = useState(() => new Y.Doc());
-  const [provider] = useState(
-    () => new WebsocketProvider(SYNC_URL, docId, ydoc, { params: { token } }),
-  );
-
-  useEffect(() => {
-    return () => {
-      provider.destroy();
-      ydoc.destroy();
-    };
-  }, [provider, ydoc]);
-
+  const connection = useCollabConnection(docId, token);
   const color = colorForUserId(userId);
 
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex items-center gap-3 bg-paper px-3 pt-3 pb-1.5 sm:px-5">
+        <Link
+          href="/dashboard"
+          aria-label="Back to documents"
+          title="Back to documents"
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-desk"
+        >
+          <ArrowLeft className="size-5" aria-hidden />
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight">{title}</h1>
+        <ConnectionStatus provider={connection?.provider} />
+        <Presence
+          awareness={connection?.provider.awareness}
+          self={{ id: userId, name: userName, color }}
+        />
+      </header>
+      {connection ? (
+        <EditorSurface
+          connection={connection}
+          title={title}
+          userId={userId}
+          userName={userName}
+          color={color}
+        />
+      ) : (
+        <Layout toolbar={null}>{null}</Layout>
+      )}
+    </div>
+  );
+}
+
+function EditorSurface({
+  connection: { ydoc, provider },
+  title,
+  userId,
+  userName,
+  color,
+}: {
+  connection: CollabConnection;
+  title: string;
+  userId: string;
+  userName: string;
+  color: string;
+}) {
   const editor = useEditor(
     {
       extensions: [
@@ -50,99 +81,33 @@ export function Editor({ docId, title, token, userId, userName }: EditorProps) {
           user: { id: userId, name: userName, color },
         }),
       ],
+      editorProps: { attributes: { 'aria-label': title } },
       immediatelyRender: false,
     },
     [ydoc, provider, userId, userName, color],
   );
 
-  if (!editor) return null;
-
   return (
-    <div className="flex gap-4">
-      <div className="flex-1 rounded-lg bg-white p-8 shadow-sm">
-        <div className="flex flex-col gap-4">
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          <Toolbar editor={editor} />
-          <EditorContent
-            editor={editor}
-            className="prose prose-neutral max-w-none min-h-[24rem] focus:outline-none [&_.ProseMirror]:min-h-[24rem] [&_.ProseMirror]:focus:outline-none"
-          />
-        </div>
+    <Layout toolbar={editor && <Toolbar editor={editor} />}>
+      <EditorContent
+        editor={editor}
+        className="doc prose prose-lg flex max-w-none flex-1 flex-col [&_.ProseMirror]:flex-1 [&_.ProseMirror]:px-6 [&_.ProseMirror]:py-10 sm:[&_.ProseMirror]:px-16 sm:[&_.ProseMirror]:py-16 lg:[&_.ProseMirror]:px-24"
+      />
+    </Layout>
+  );
+}
+
+function Layout({ toolbar, children }: { toolbar: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="sticky top-0 z-10 overflow-x-auto border-b border-line bg-paper px-3 pb-2 sm:px-5">
+        <div className="h-9">{toolbar}</div>
       </div>
-      <PresenceSidebar awareness={provider.awareness} selfUserId={userId} />
-    </div>
-  );
-}
-
-function Toolbar({ editor }: { editor: TiptapEditor }) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor }) => ({
-      bold: editor.isActive('bold'),
-      italic: editor.isActive('italic'),
-      h1: editor.isActive('heading', { level: 1 }),
-      h2: editor.isActive('heading', { level: 2 }),
-      bulletList: editor.isActive('bulletList'),
-      orderedList: editor.isActive('orderedList'),
-    }),
-  });
-
-  return (
-    <div className="flex flex-wrap gap-1 border-b border-neutral-200 pb-3">
-      <ToolbarButton
-        label="Bold"
-        isActive={state.bold}
-        onClick={() => editor.chain().focus().toggleBold().run()}
-      />
-      <ToolbarButton
-        label="Italic"
-        isActive={state.italic}
-        onClick={() => editor.chain().focus().toggleItalic().run()}
-      />
-      <ToolbarButton
-        label="H1"
-        isActive={state.h1}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-      />
-      <ToolbarButton
-        label="H2"
-        isActive={state.h2}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-      />
-      <ToolbarButton
-        label="Bullet list"
-        isActive={state.bulletList}
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-      />
-      <ToolbarButton
-        label="Ordered list"
-        isActive={state.orderedList}
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
-      />
-    </div>
-  );
-}
-
-function ToolbarButton({
-  label,
-  isActive,
-  onClick,
-}: {
-  label: string;
-  isActive: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={isActive}
-      className={
-        'rounded px-3 py-1.5 text-sm font-medium transition-colors ' +
-        (isActive ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100')
-      }
-    >
-      {label}
-    </button>
+      <main className="flex flex-1 flex-col sm:px-6 sm:py-10">
+        <div className="mx-auto flex w-full max-w-[52rem] flex-1 flex-col bg-paper shadow-sheet sm:min-h-[60rem] sm:rounded-sm">
+          {children}
+        </div>
+      </main>
+    </>
   );
 }
