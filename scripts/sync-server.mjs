@@ -9,6 +9,10 @@ import { decode } from 'next-auth/jwt';
 const PORT = Number(process.env.PORT ?? 1234);
 const HOST = process.env.HOST ?? 'localhost';
 const DEBOUNCE_MS = 10_000;
+const ACCESS_CHECK_MS = 5_000;
+// Sent by the owner's browser after removing someone. Keep in step with
+// src/components/editor/useCollabConnection.ts. The Yjs protocol uses 0 to 3.
+const MESSAGE_ACCESS_CHANGED = 100;
 // Auth.js salts each token with the name of its cookie, which gains the
 // __Secure- prefix when the site is served over HTTPS.
 const SESSION_COOKIE_NAMES = ['authjs.session-token', '__Secure-authjs.session-token'];
@@ -73,8 +77,48 @@ setContentInitializor(async (ydoc) => {
   } else {
     console.log(`[sync] no snapshot for ${docName}, starting empty`);
   }
-  ydoc.on('update', () => scheduleSnapshot(docName, ydoc));
+  ydoc.on('update', () => {
+    scheduleSnapshot(docName, ydoc);
+    checkAccess(docName, ydoc);
+  });
 });
+
+// Access is checked when someone connects, but they can be removed while the
+// document is open. Check again whenever it changes, at most once per interval,
+// so that nobody who was removed keeps reading or writing. An idle document
+// makes no queries, which lets the database go to sleep.
+const accessChecks = new Map();
+
+function checkAccess(docName, ydoc) {
+  if (accessChecks.has(docName)) {
+    accessChecks.set(docName, true);
+    return;
+  }
+  accessChecks.set(docName, false);
+  closeRemovedConnections(docName, ydoc).catch((err) =>
+    console.error(`[sync] access check failed for ${docName}:`, err),
+  );
+  setTimeout(() => {
+    const changedSince = accessChecks.get(docName);
+    accessChecks.delete(docName);
+    if (changedSince) checkAccess(docName, ydoc);
+  }, ACCESS_CHECK_MS);
+}
+
+async function closeRemovedConnections(docName, ydoc) {
+  const conns = [...ydoc.conns.keys()];
+  const collaborators = await prisma.documentCollaborator.findMany({
+    where: { documentId: docName },
+    select: { userId: true },
+  });
+  const allowed = new Set(collaborators.map(({ userId }) => userId));
+  for (const conn of conns) {
+    if (allowed.has(authorizedUsers.get(conn))) continue;
+    // Closing waits for the client to agree, so stop listening to it right away.
+    conn.removeAllListeners('message');
+    conn.close(4001, 'Forbidden');
+  }
+}
 
 function rejectHttp(socket, status, reason) {
   socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
@@ -88,13 +132,13 @@ const httpServer = http.createServer((_req, res) => {
 
 const wss = new WebSocketServer({ noServer: true });
 
-// authorizedConns lets us tell the connection handler whether to immediately
-// close with a WS-level 4001 (authenticated user, no access to this doc) or
-// proceed with the sync handshake.
-const authorizedConns = new WeakSet();
+// The user behind each connection that has access. It lets us tell the
+// connection handler whether to immediately close with a WS-level 4001
+// (authenticated user, no access to this doc) or proceed with the sync handshake.
+const authorizedUsers = new WeakMap();
 
 wss.on('connection', async (conn, req) => {
-  if (!authorizedConns.has(conn)) {
+  if (!authorizedUsers.has(conn)) {
     conn.close(4001, 'Forbidden');
     return;
   }
@@ -102,6 +146,9 @@ wss.on('connection', async (conn, req) => {
   const doc = getYDoc(docName, true);
   await doc.whenInitialized;
   setupWSConnection(conn, req);
+  conn.on('message', (data) => {
+    if (new Uint8Array(data)[0] === MESSAGE_ACCESS_CHANGED) checkAccess(docName, doc);
+  });
 });
 
 httpServer.on('upgrade', async (req, socket, head) => {
@@ -134,7 +181,7 @@ httpServer.on('upgrade', async (req, socket, head) => {
     // Per spec, signal lack of access via WS close code 4001 (post-handshake).
     // We complete the upgrade and let the connection handler close it.
     wss.handleUpgrade(req, socket, head, (ws) => {
-      if (access) authorizedConns.add(ws);
+      if (access) authorizedUsers.set(ws, payload.userId);
       wss.emit('connection', ws, req);
     });
   } catch (err) {

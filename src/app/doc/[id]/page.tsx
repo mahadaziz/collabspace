@@ -45,6 +45,7 @@ export default async function DocumentPage({ params }: { params: Params }) {
       token={token}
       userId={session.user.id}
       userName={session.user.name ?? 'Anonymous'}
+      isOwner={access.role === 'owner'}
     />
   );
 }

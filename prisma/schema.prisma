@@ -55,8 +55,19 @@ model Document {
 
   owner         User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   collaborators DocumentCollaborator[]
+  inviteLink    InviteLink?
 
   @@index([ownerId])
+}
+
+// Lets anyone who has the token join the document as an editor. A document has
+// no row here while its link is off. This is a separate table because writing to
+// Document would bump updatedAt, which is shown as the time of the last edit.
+model InviteLink {
+  token      String @id
+  documentId String @unique
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
 }
 
 enum CollaboratorRole {
