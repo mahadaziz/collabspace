@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocketServer } from 'ws';
 import * as Y from 'yjs';
 import { docs, setupWSConnection, setContentInitializor, getYDoc } from '@y/websocket-server/utils';
@@ -10,6 +11,9 @@ const PORT = Number(process.env.PORT ?? 1234);
 const HOST = process.env.HOST ?? 'localhost';
 const DEBOUNCE_MS = 10_000;
 const ACCESS_CHECK_MS = 5_000;
+// Docker kills the process 10 s after asking it to stop.
+const SHUTDOWN_LIMIT_MS = 8_000;
+const DRAIN_LIMIT_MS = 2_000;
 // Sent by the owner's browser after removing someone. Keep in step with
 // src/components/editor/useCollabConnection.ts. The Yjs protocol uses 0 to 3.
 const MESSAGE_ACCESS_CHANGED = 100;
@@ -25,6 +29,11 @@ if (!AUTH_SECRET) {
 
 const prisma = new PrismaClient();
 const debounceTimers = new Map();
+// Documents with edits that aren't in Postgres yet, by name, and the saves
+// that are running now. Shutdown uses both to make sure nothing is left behind.
+const unsaved = new Map();
+const runningSaves = new Set();
+let shuttingDown = false;
 
 async function verifyToken(token) {
   for (const salt of SESSION_COOKIE_NAMES) {
@@ -37,23 +46,35 @@ async function verifyToken(token) {
   return null;
 }
 
-async function persistDoc(docName, ydoc) {
+async function writeSnapshot(docName, ydoc) {
   const update = Y.encodeStateAsUpdate(ydoc);
   const content = Buffer.from(update);
-  // The row always exists: nobody can connect without access to it.
-  await prisma.document.update({ where: { id: docName }, data: { content } });
-  console.log(`[sync] snapshotted ${docName} (${content.length} bytes)`);
+  // Cleared before the write, so an edit made during it marks the document again.
+  unsaved.delete(docName);
+  try {
+    // The row always exists: nobody can connect without access to it.
+    await prisma.document.update({ where: { id: docName }, data: { content } });
+    console.log(`[sync] snapshotted ${docName} (${content.length} bytes)`);
+  } catch (err) {
+    unsaved.set(docName, ydoc);
+    console.error(`[sync] snapshot failed for ${docName}:`, err);
+  }
+}
+
+function persistDoc(docName, ydoc) {
+  const save = writeSnapshot(docName, ydoc).finally(() => runningSaves.delete(save));
+  runningSaves.add(save);
+  return save;
 }
 
 function scheduleSnapshot(docName, ydoc) {
+  unsaved.set(docName, ydoc);
   clearTimeout(debounceTimers.get(docName));
   debounceTimers.set(
     docName,
     setTimeout(() => {
       debounceTimers.delete(docName);
-      persistDoc(docName, ydoc).catch((err) =>
-        console.error(`[sync] snapshot failed for ${docName}:`, err),
-      );
+      persistDoc(docName, ydoc);
     }, DEBOUNCE_MS),
   );
 }
@@ -178,6 +199,12 @@ httpServer.on('upgrade', async (req, socket, head) => {
     // we were still waiting for Postgres with no message listener attached.
     if (access) await getYDoc(documentId, true).whenInitialized;
 
+    // The browser keeps retrying, and reaches the next server once it is up.
+    if (shuttingDown) {
+      rejectHttp(socket, 503, 'Service Unavailable');
+      return;
+    }
+
     // Per spec, signal lack of access via WS close code 4001 (post-handshake).
     // We complete the upgrade and let the connection handler close it.
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -194,11 +221,40 @@ httpServer.on('upgrade', async (req, socket, head) => {
   }
 });
 
+// Closes every connection and waits for the browsers to confirm. Edits they
+// sent before confirming still arrive, so documents are final after this.
+async function drainConnections() {
+  const closed = [...wss.clients].map((conn) => {
+    const done = new Promise((resolve) => conn.once('close', resolve));
+    conn.close(1012, 'Service Restart');
+    return done;
+  });
+  await Promise.race([Promise.all(closed), sleep(DRAIN_LIMIT_MS)]);
+  for (const conn of wss.clients) conn.terminate();
+}
+
 async function shutdown(signal) {
+  // Ctrl+C can deliver the signal twice. The time limit covers a stuck shutdown.
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`[sync] ${signal} — shutting down`);
+  setTimeout(() => {
+    console.error('[sync] ran out of time to save every document');
+    process.exit(1);
+  }, SHUTDOWN_LIMIT_MS);
+
+  httpServer.close();
+  await drainConnections();
   for (const t of debounceTimers.values()) clearTimeout(t);
-  debounceTimers.clear();
+  // Let running saves finish first, so an older one can't land on top of a newer one.
+  await Promise.all(runningSaves);
+  while (unsaved.size > 0) {
+    await Promise.all([...unsaved].map(([docName, ydoc]) => persistDoc(docName, ydoc)));
+    if (unsaved.size > 0) await sleep(500);
+  }
+
   await prisma.$disconnect();
+  console.log('[sync] stopped with every document saved');
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));

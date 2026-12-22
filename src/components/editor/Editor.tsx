@@ -24,7 +24,10 @@ type EditorProps = {
 };
 
 export function Editor({ docId, title, token, userId, userName, isOwner }: EditorProps) {
-  const { connection, accessLost, announceAccessChange } = useCollabConnection(docId, token);
+  const { connection, accessLost, announceAccessChange, confirmLeaving } = useCollabConnection(
+    docId,
+    token,
+  );
   const color = colorForUserId(userId);
 
   return (
@@ -32,6 +35,9 @@ export function Editor({ docId, title, token, userId, userName, isOwner }: Edito
       <header className="flex items-center gap-3 bg-paper px-3 pt-3 pb-1.5 sm:px-5">
         <Link
           href="/dashboard"
+          onNavigate={(event) => {
+            if (!confirmLeaving()) event.preventDefault();
+          }}
           aria-label="Back to documents"
           title="Back to documents"
           className="flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-desk"
