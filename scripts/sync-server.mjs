@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import * as Y from 'yjs';
-import { setupWSConnection, setContentInitializor, getYDoc } from '@y/websocket-server/utils';
+import { docs, setupWSConnection, setContentInitializor, getYDoc } from '@y/websocket-server/utils';
 import { PrismaClient } from '@prisma/client';
 import { decode } from 'next-auth/jwt';
 
@@ -60,7 +60,13 @@ function scheduleSnapshot(docName, ydoc) {
 // to avoid the race where sync step 1 ships an empty doc to the client.
 setContentInitializor(async (ydoc) => {
   const docName = ydoc.name;
-  const row = await prisma.document.findUnique({ where: { id: docName } });
+  const row = await prisma.document.findUnique({ where: { id: docName } }).catch((err) => {
+    // Forget the document so the next connection tries again. Otherwise every
+    // later connection would be handed this same failed load.
+    docs.delete(docName);
+    ydoc.destroy();
+    throw err;
+  });
   if (row?.content && row.content.length > 0) {
     Y.applyUpdate(ydoc, new Uint8Array(row.content));
     console.log(`[sync] loaded ${docName} (${row.content.length} bytes)`);
