@@ -1,21 +1,31 @@
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Literata, Schibsted_Grotesk } from 'next/font/google';
+import { SITE_URL } from '@/lib/site';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const schibsted = Schibsted_Grotesk({
+  variable: '--font-schibsted',
   subsets: ['latin'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const literata = Literata({
+  variable: '--font-literata',
   subsets: ['latin'],
+  style: ['normal', 'italic'],
 });
+
+const description =
+  'A real-time document editor. Everyone types in the same document at once, and Yjs merges the edits.';
 
 export const metadata: Metadata = {
-  title: 'Collabspace',
-  description: 'Collaborative document editor',
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Collabspace', template: '%s — Collabspace' },
+  description,
+  openGraph: { title: 'Collabspace', description, siteName: 'Collabspace', type: 'website' },
+  twitter: { card: 'summary_large_image' },
 };
+
+export const viewport: Viewport = { themeColor: '#ffd83d' };
 
 export default function RootLayout({
   children,
@@ -23,8 +33,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>{children}</body>
+    <html lang="en" className={`${schibsted.variable} ${literata.variable}`}>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }
