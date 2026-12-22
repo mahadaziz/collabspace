@@ -21,7 +21,10 @@ export default async function DashboardPage() {
     where: { userId: session.user.id },
     include: {
       document: {
-        include: { collaborators: { include: { user: { select: { id: true, name: true } } } } },
+        include: {
+          owner: { select: { name: true } },
+          collaborators: { include: { user: { select: { id: true, name: true } } } },
+        },
       },
     },
     orderBy: { document: { updatedAt: 'desc' } },
@@ -71,12 +74,13 @@ export default async function DashboardPage() {
               <NewDocumentForm />
             </div>
             <ul className="mt-9 grid gap-x-7 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-              {collaborations.map(({ document }) => (
+              {collaborations.map(({ role, document }) => (
                 <li key={document.id} className="min-w-0">
                   <DocumentCard
                     id={document.id}
                     title={document.title}
                     edited={formatRelativeTime(document.updatedAt)}
+                    owner={role === 'owner' ? undefined : (document.owner.name ?? 'Anonymous')}
                     blocks={previewBlocks(document.content)}
                     people={
                       document.collaborators.length > 1

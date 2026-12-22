@@ -6,12 +6,14 @@ export type DocumentCardProps = {
   id: string;
   title: string;
   edited: string;
+  /** The owner's name when the document belongs to someone else. */
+  owner?: string;
   blocks: PreviewBlock[];
   /** Everyone with access, or empty when the document isn't shared. */
   people: { id: string; name: string }[];
 };
 
-export function DocumentCard({ id, title, edited, blocks, people }: DocumentCardProps) {
+export function DocumentCard({ id, title, edited, owner, blocks, people }: DocumentCardProps) {
   return (
     <Link href={`/doc/${id}`} className="group block rounded-xl">
       <div className="relative h-52 overflow-hidden rounded-xl bg-line/60 px-6 pt-6 transition-colors group-hover:bg-marker">
@@ -23,6 +25,7 @@ export function DocumentCard({ id, title, edited, blocks, people }: DocumentCard
         <div className="min-w-0">
           <h2 className="truncate font-bold tracking-tight">{title}</h2>
           <p className="mt-0.5 text-sm text-muted">Edited {edited}</p>
+          {owner && <p className="truncate text-sm text-muted">Owned by {owner}</p>}
         </div>
         {people.length > 0 && (
           <div className="flex shrink-0 -space-x-1 pt-0.5">
