@@ -45,7 +45,7 @@ Some decisions worth a look:
 | Data           | Postgres on Neon, Prisma                                       |
 | Infrastructure | Docker, Caddy, AWS EC2, ECR and SSM, Terraform, GitHub Actions |
 
-A push to `main` runs lint, type checks and a build, then builds two Docker images and rolls them out to EC2. GitHub Actions signs in to AWS with OIDC, so no AWS keys are stored. [DEPLOY.md](DEPLOY.md) covers the setup and its costs.
+Every pull request runs lint, type checks, the tests and a build. A push to `main` runs them again, then builds two Docker images and rolls them out to EC2. GitHub Actions signs in to AWS with OIDC, so no AWS keys are stored. [DEPLOY.md](DEPLOY.md) covers the setup and its costs.
 
 ## Run it locally
 
@@ -67,12 +67,22 @@ npm run sync    # ws://localhost:1234
 
 To see two people in one document, share it and open the invite link in another browser with a second GitHub account.
 
+## Tests
+
+```bash
+npm run db:up   # the tests need Postgres
+npm test
+```
+
+The [tests](tests) run the real sync server and connect to it with the same Yjs client as the editor. They check that edits merge after a dropped connection, that a document is saved after a pause and before the server stops, and that nobody can read or change a document they don't have access to. They use their own database, `collabspace_test`, and leave your documents alone.
+
 | Command              | What it does                                       |
 | -------------------- | -------------------------------------------------- |
 | `npm run dev`        | Start the app                                      |
 | `npm run sync`       | Start the sync server                              |
 | `npm run build`      | Make a production build                            |
 | `npm run lint`       | Run ESLint                                         |
+| `npm test`           | Run the tests                                      |
 | `npm run format`     | Format the code with Prettier                      |
 | `npm run db:up`      | Start Postgres in Docker                           |
 | `npm run db:migrate` | Create and apply a migration after a schema change |

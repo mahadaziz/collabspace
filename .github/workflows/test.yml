@@ -1,0 +1,41 @@
+name: Test
+
+on:
+  pull_request:
+  # deploy.yml runs this too, before it builds anything.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Empty and gone after the run, so it takes connections without a password.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build
+        env:
+          DATABASE_URL: postgres://build:build@localhost:5432/build?schema=public
+          DATABASE_URL_UNPOOLED: postgres://build:build@localhost:5432/build?schema=public
