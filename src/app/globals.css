@@ -1,27 +1,112 @@
 @import 'tailwindcss';
 @plugin "@tailwindcss/typography";
 
+@theme {
+  --color-ink: #17181c;
+  --color-muted: #5c5e66;
+  --color-line: #e3e3df;
+  --color-desk: #f4f4f2;
+  --color-paper: #ffffff;
+  --color-marker: #ffd83d;
+  --color-marker-soft: #fff3b8;
+  --color-marker-ink: #4a4000;
+  --color-caret-blue: #3346d3;
+  --color-caret-rose: #d1235b;
+
+  /* The font variables come from next/font, on <html>. */
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-literata), ui-serif, Georgia, serif;
+
+  --shadow-sheet: 0 1px 2px rgb(23 24 28 / 0.08), 0 6px 20px rgb(23 24 28 / 0.06);
+  --shadow-lifted: 0 2px 4px rgb(74 64 0 / 0.12), 0 24px 48px -12px rgb(74 64 0 / 0.35);
+}
+
+/* One light theme everywhere: documents are paper, whatever the OS prefers. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-desk);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-marker);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-caret-blue);
+  outline-offset: 2px;
+}
+
+/* Document content, shared by the editor and the landing page demo. */
+.doc {
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  --tw-prose-body: var(--color-ink);
+  --tw-prose-headings: var(--color-ink);
+  --tw-prose-bullets: var(--color-muted);
+  --tw-prose-counters: var(--color-muted);
+  --tw-prose-links: var(--color-caret-blue);
+  --tw-prose-quote-borders: var(--color-marker);
+  --tw-prose-pre-bg: var(--color-desk);
+  --tw-prose-pre-code: var(--color-ink);
+}
+
+.doc :is(h1, h2, h3) {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.doc li > p {
+  margin-block: 0.25em;
+}
+
+.doc blockquote {
+  font-weight: 400;
+}
+
+.doc .ProseMirror {
+  outline: none;
+}
+
+.doc .ProseMirror > :first-child,
+.doc > :first-child {
+  margin-top: 0;
+}
+
+/* Remote carets. Tiptap ships this markup without any styles. */
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+
+.collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 3px 6px;
+  border-radius: 4px 4px 4px 0;
+  color: #fff;
+  font: 600 12px/1.15 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
