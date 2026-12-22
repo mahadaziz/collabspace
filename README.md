@@ -49,7 +49,7 @@ Every pull request runs lint, type checks, the tests and a build. A push to `mai
 
 ## Run it locally
 
-You need Node.js 20.19+ or 22.13+, Docker, and a [GitHub OAuth app](https://github.com/settings/developers) with the callback URL `http://localhost:3000/api/auth/callback/github`.
+You need Node.js 22.13+ or 24+, Docker, and a [GitHub OAuth app](https://github.com/settings/developers) with the callback URL `http://localhost:3000/api/auth/callback/github`.
 
 ```bash
 npm install
